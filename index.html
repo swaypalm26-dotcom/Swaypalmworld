@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SwayPalm World - REAL</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>body{font-family:sans-serif;background:#000;color:#fff;margin:0;padding:10px}input,textarea,button{width:100%;padding:12px;margin:6px 0;border-radius:10px;border:none}button{background:#ff2d55;color:#fff;font-weight:bold}.card{background:#1a1a1a;padding:12px;border-radius:12px;margin:10px 0}img{width:100%;border-radius:10px}.top{display:flex;justify-content:space-between;align-items:center}.hide{display:none}</style>
+</head><body>
+
+<div class="top"><h2>🌴 SwayPalm World <span style="color:#0f0;font-size:12px">REAL • LIVE</span></h2><button onclick="logout()" style="width:auto">Logout</button></div>
+
+<!-- AUTH -->
+<div id="authBox" class="card">
+<h3>Login / Sign Up</h3>
+<input id="email" placeholder="Email">
+<input id="password" type="password" placeholder="Password">
+<input id="username" placeholder="Username (for signup)">
+<button onclick="signUp()">SIGN UP</button>
+<button onclick="signIn()" style="background:#333">LOGIN</button>
+<p id="authMsg"></p>
+</div>
+
+<!-- CREATE POST -->
+<div id="appBox" class="hide">
+<div class="card">
+<h3>Create Real Post</h3>
+<textarea id="postText" placeholder="What's happening?"></textarea>
+<input id="postImage" type="file" accept="image/*">
+<button onclick="createPost()">POST FOR REAL →</button>
+</div>
+<div class="card"><h3>Real Chat</h3><input id="chatTo" placeholder="Receiver User ID (copy from post)"><input id="chatMsg" placeholder="Message"><button onclick="sendMsg()">SEND MESSAGE</button></div>
+<h3>🌍 Real Feed - From Supabase</h3>
+<div id="feed">Loading real posts...</div>
+</div>
+
+<script>
+const supabase = window.supabase.createClient('https://asnbnmlixdtmncktqnww.supabase.co','sb_publishable_pjxHrbe4NoBkAXOYVLmS5Q_riqBoivR');
+
+async function signUp(){
+  const email=document.getElementById('email').value, password=document.getElementById('password').value, username=document.getElementById('username').value;
+  const {data,error}=await supabase.auth.signUp({email,password});
+  if(error) return document.getElementById('authMsg').innerText=error.message;
+  await supabase.from('profiles').insert([{id:data.user.id, username, full_name:username}]);
+  document.getElementById('authMsg').innerText='✅ Account Created! Check email, then Login.';
+}
+async function signIn(){
+  const email=document.getElementById('email').value, password=document.getElementById('password').value;
+  const {data,error}=await supabase.auth.signInWithPassword({email,password});
+  if(error) return document.getElementById('authMsg').innerText=error.message;
+  document.getElementById('authBox').classList.add('hide');
+  document.getElementById('appBox').classList.remove('hide');
+  loadFeed();
+}
+async function logout(){ await supabase.auth.signOut(); location.reload(); }
+
+async function createPost(){
+  const {data:{user}}=await supabase.auth.getUser();
+  const text=document.getElementById('postText').value;
+  let image_url=null;
+  const file=document.getElementById('postImage').files[0];
+  if(file){
+    const name=Date.now()+'-'+file.name;
+    await supabase.storage.from('posts').upload(name,file);
+    const {data}=supabase.storage.from('posts').getPublicUrl(name);
+    image_url=data.publicUrl;
+  }
+  const {error}=await supabase.from('posts').insert([{user_id:user.id, content:text, image_url}]);
+  if(error) alert(error.message); else { alert('✅ Posted For Real!'); loadFeed(); }
+}
+async function loadFeed(){
+  const {data}=await supabase.from('posts').select('*, profiles(username)').order('created_at',{ascending:false});
+  document.getElementById('feed').innerHTML=data.map(p=>`<div class="card"><b>@${p.profiles?.username||'user'}</b><p>${p.content||''}</p>${p.image_url?`<img src="${p.image_url}">`:''}<small>${new Date(p.created_at).toLocaleString()} • ID: ${p.user_id}</small></div>`).join('') || 'No posts yet - be first!';
+}
+async function sendMsg(){
+  const {data:{user}}=await supabase.auth.getUser();
+  const receiver_id=document.getElementById('chatTo').value;
+  const content=document.getElementById('chatMsg').value;
+  const {error}=await supabase.from('messages').insert([{sender_id:user.id, receiver_id, content}]);
+  if(error) alert(error.message); else alert('✅ Message Sent For Real!');
+}
+// Auto-login check
+supabase.auth.getSession().then(({data})=>{ if(data.session){ document.getElementById('authBox').classList.add('hide'); document.getElementById('appBox').classList.remove('hide'); loadFeed(); }});
+</script></body></html>
